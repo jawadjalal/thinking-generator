@@ -15,30 +15,47 @@ export interface StateDefinition {
 }
 
 export const STATE_DEFINITIONS: StateDefinition[] = [
-  { id: 'thinking', defaultLabel: 'Thinking', description: 'Diagonal luminance wave' },
-  { id: 'searching', defaultLabel: 'Searching', description: 'Roving spotlight cluster' },
-  { id: 'reading', defaultLabel: 'Reading', description: 'Row-by-row scanline sweep' },
-  { id: 'running', defaultLabel: 'Running', description: 'Vertical column telemetry' },
-  { id: 'browsing', defaultLabel: 'Browsing', description: 'Radial spherical ripple' },
-  { id: 'diffing', defaultLabel: 'Diffing', description: 'Binary checkerboard evaluation' },
-  { id: 'verifying', defaultLabel: 'Verifying', description: 'Inward core convergence' },
-  { id: 'shipping', defaultLabel: 'Shipping', description: 'Directional acceleration sweep' },
+  { id: 'thinking', defaultLabel: 'Thinking', description: 'Fluid multi-octave diagonal wave' },
+  { id: 'searching', defaultLabel: 'Searching', description: 'Orbital spotlight with phosphor trail' },
+  { id: 'reading', defaultLabel: 'Reading', description: 'Line-by-line scanline with decay' },
+  { id: 'running', defaultLabel: 'Running', description: 'Harmonic vertical telemetry bars' },
+  { id: 'browsing', defaultLabel: 'Browsing', description: '3D spherical radial wave' },
+  { id: 'diffing', defaultLabel: 'Diffing', description: 'Damped-spring binary evaluation' },
+  { id: 'verifying', defaultLabel: 'Verifying', description: 'Magnetic inward core convergence' },
+  { id: 'shipping', defaultLabel: 'Shipping', description: 'High-velocity launch sweep' },
 ];
 
 export interface CellSample {
+  /** Final opacity [floor, 1] */
   opacity: number;
+  /** Scale multiplier around cell center */
   scale: number;
+  /** Normalized x offset in cell-unit space */
   dx: number;
+  /** Normalized y offset in cell-unit space */
   dy: number;
+  /** 0 = secondary/base tint, 1 = primary peak highlight */
+  colorMix: number;
 }
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const smoothstep = (e0: number, e1: number, x: number) => {
+  const t = clamp01((x - e0) / (e1 - e0));
+  return t * t * (3 - 2 * t);
+};
+const easeOutExpo = (x: number) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
+const easeInOutCubic = (x: number) =>
+  x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 
 function quantize(v: number, steps: number): number {
-  if (steps <= 0) return v;
   return Math.round(v * steps) / steps;
 }
 
+/**
+ * Refined 60fps deterministic kinetic field engine.
+ * Uses smoothstep, exponential easing, harmonic interference, and 3D spherical projection
+ * so every thinking state feels sculptural, fluid, and unmistakably crafted.
+ */
 export function evaluateCell(
   row: number,
   col: number,
@@ -46,8 +63,9 @@ export function evaluateCell(
   state: ThinkingStateId,
   t: number,
   stepped: boolean,
-  floor = 0.12,
-  warp = 1.0
+  floor = 0.14,
+  warp = 1.0,
+  scaleDepth = 1.0
 ): CellSample {
   const denom = Math.max(1, gridSize - 1);
   const nx = (col / denom) * 2 - 1;
@@ -58,127 +76,176 @@ export function evaluateCell(
   const ndist = dist / Math.SQRT2;
 
   let intensity = 0.2;
-  let scale = 1;
+  let scaleDelta = 0;
   let dx = 0;
   let dy = 0;
 
   switch (state) {
     case 'thinking': {
-      const phase = t * 2.55;
-      const diag = (ux + uy) * 0.5;
-      const wave = 0.5 + 0.5 * Math.sin(diag * Math.PI * 2.2 - phase);
-      const breath = 0.85 + 0.15 * Math.sin(phase * 0.5 - ndist * 2.0);
-      intensity = Math.pow(wave, 1.55) * breath;
-      scale = 0.88 + 0.14 * intensity;
+      // Two interfering organic waves + soft radial breathing
+      const p1 = t * 2.2;
+      const w1 = 0.5 + 0.5 * Math.sin((ux * 1.15 + uy * 0.85) * Math.PI * 2.0 - p1);
+      const w2 = 0.5 + 0.5 * Math.sin((ux * 0.6 - uy * 1.1) * Math.PI * 1.6 + p1 * 0.72);
+      const radial = 0.84 + 0.16 * Math.sin(p1 * 0.65 - ndist * 2.4);
+      const raw = (w1 * 0.68 + w2 * 0.32) * radial;
+      intensity = smoothstep(0.16, 0.96, raw);
+      scaleDelta = (intensity - 0.35) * 0.22;
+      dy = Math.sin(ux * Math.PI + p1) * 0.04 * warp;
       break;
     }
 
     case 'searching': {
-      const angle = t * 2.35;
-      const fx = Math.cos(angle) * 0.68;
-      const fy = Math.sin(angle * 1.5) * 0.58;
-      const d = Math.hypot(nx - fx, ny - fy);
-      const spot = Math.exp(-(d * d) / 0.34);
-      const tx = Math.cos(angle - 0.55) * 0.68;
-      const ty = Math.sin((angle - 0.55) * 1.5) * 0.58;
-      const trail = Math.exp(-((nx - tx) ** 2 + (ny - ty) ** 2) / 0.42) * 0.38;
-      intensity = clamp01(spot + trail);
-      scale = 0.86 + 0.16 * spot;
+      // Smooth figure-8 Lissajous spotlight with 3-tap phosphor trail
+      const a = t * 2.1;
+      const fx = Math.sin(a) * 0.72;
+      const fy = Math.sin(a * 2) * 0.48;
+      const d0 = Math.hypot(nx - fx, ny - fy);
+      const core = Math.exp(-(d0 * d0) / 0.28);
+
+      const fx1 = Math.sin(a - 0.36) * 0.72;
+      const fy1 = Math.sin((a - 0.36) * 2) * 0.48;
+      const d1 = Math.hypot(nx - fx1, ny - fy1);
+      const trail1 = Math.exp(-(d1 * d1) / 0.36) * 0.52;
+
+      const fx2 = Math.sin(a - 0.72) * 0.72;
+      const fy2 = Math.sin((a - 0.72) * 2) * 0.48;
+      const d2 = Math.hypot(nx - fx2, ny - fy2);
+      const trail2 = Math.exp(-(d2 * d2) / 0.46) * 0.24;
+
+      intensity = clamp01(core + trail1 + trail2);
+      scaleDelta = core * 0.24 - (1 - intensity) * 0.1;
+      dx = (fx - nx) * core * 0.08 * warp;
+      dy = (fy - ny) * core * 0.08 * warp;
       break;
     }
 
     case 'reading': {
+      // Crisp row-by-row reader with smooth phosphor tail and subtle line-focus lift
       const total = gridSize * gridSize;
       const idx = row * gridSize + col;
-      const cursor = ((t * 0.58) % 1) * total;
+      const cycle = (t * 0.48) % 1;
+      const cursor = cycle * total;
       let delta = cursor - idx;
       if (delta < 0) delta += total;
-      const tailLen = Math.max(3, total * 0.28);
-      if (delta < 1.15) {
+      const tailLen = Math.max(4, total * 0.3);
+      if (delta < 1.35) {
         intensity = 1;
-        scale = 1.04;
+        scaleDelta = 0.16;
       } else if (delta < tailLen) {
-        const decay = 1 - (delta - 1.15) / (tailLen - 1.15);
-        intensity = Math.pow(decay, 1.65) * 0.82;
-        scale = 0.9 + 0.1 * decay;
+        const u = 1 - (delta - 1.35) / (tailLen - 1.35);
+        intensity = smoothstep(0, 1, u) * 0.85;
+        scaleDelta = u * 0.08 - 0.06;
       } else {
-        intensity = 0.06;
-        scale = 0.88;
+        intensity = 0;
+        scaleDelta = -0.1;
       }
       break;
     }
 
     case 'running': {
-      const colPhase = Math.sin(col * 1.7 + 0.6) * 0.8 + t * 3.4;
-      const barHeight = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(colPhase + col * 0.85));
+      // Harmonic cloud-VM telemetry columns with glowing crest cell
+      const colWave =
+        0.5 +
+        0.3 * Math.sin(t * 3.1 + col * 1.15) +
+        0.2 * Math.cos(t * 2.05 - col * 1.85);
+      const barTop = 0.18 + 0.82 * clamp01(colWave);
       const fromBottom = 1 - uy;
-      const edge = barHeight - fromBottom;
-      if (edge >= 0) {
-        intensity = clamp01(0.45 + 0.55 * Math.exp(-edge * 2.2));
-        scale = 0.94 + 0.08 * intensity;
+      const diff = barTop - fromBottom;
+      if (diff >= 0) {
+        const crest = Math.exp(-diff * 4.5);
+        intensity = clamp01(0.32 + 0.68 * crest);
+        scaleDelta = crest * 0.16;
       } else {
-        intensity = clamp01(Math.exp(edge * 6.5) * 0.35);
-        scale = 0.84;
+        const bleed = Math.exp(diff * 8.5) * 0.28;
+        intensity = clamp01(bleed);
+        scaleDelta = -0.12;
       }
-      const spark = Math.abs(edge) < 0.14 ? 0.3 : 0;
-      intensity = clamp01(intensity + spark);
       break;
     }
 
     case 'browsing': {
-      const phase = t * 2.75;
-      const ring = 0.5 + 0.5 * Math.sin(ndist * Math.PI * 3.0 - phase);
-      const bulge = Math.sin(ndist * Math.PI * 1.8 - phase) * 0.14 * warp;
-      intensity = Math.pow(ring, 1.35);
-      scale = 0.82 + 0.24 * intensity;
+      // Sculptural 3D spherical ripple with smooth outward globe projection
+      const p = t * 2.55;
+      const wave = 0.5 + 0.5 * Math.sin(ndist * Math.PI * 2.8 - p);
+      const smooth = smoothstep(0.1, 0.95, wave);
+      const bulge = Math.sin(ndist * Math.PI * 1.9 - p) * 0.16 * warp;
+      intensity = smooth;
+      scaleDelta = (smooth - 0.4) * 0.3;
       dx = nx * bulge;
       dy = ny * bulge;
       break;
     }
 
     case 'diffing': {
-      const stepTime = t * 2.2;
-      const beat = Math.floor(stepTime);
-      const frac = stepTime - beat;
-      const snap = frac < 0.32 ? Math.pow(frac / 0.32, 0.45) : 1;
-      const parityA = (row + col + beat) % 2 === 0 ? 1 : 0;
-      const parityB = (row + col + beat - 1) % 2 === 0 ? 1 : 0;
-      const checker = parityB + (parityA - parityB) * snap;
-      const sideBias = beat % 4 < 2 ? (ux < 0.5 ? 1 : 0.45) : (ux >= 0.5 ? 1 : 0.45);
-      intensity = clamp01(checker * sideBias);
-      scale = 0.86 + 0.14 * intensity;
-      dx = (parityA ? 0.035 : -0.035) * (1 - snap) * warp;
+      // Damped-spring alternating checkerboard + left/right split emphasis
+      const st = t * 1.9;
+      const beat = Math.floor(st);
+      const frac = st - beat;
+      const snap = easeOutExpo(clamp01(frac / 0.42));
+      const a = (row + col + beat) % 2 === 0 ? 1 : 0;
+      const b = (row + col + beat - 1) % 2 === 0 ? 1 : 0;
+      const parity = b + (a - b) * snap;
+      const leftActive = beat % 4 < 2;
+      const splitWeight = leftActive
+        ? ux < 0.5 ? 1.0 : 0.36
+        : ux >= 0.5 ? 1.0 : 0.36;
+      intensity = clamp01(parity * splitWeight);
+      scaleDelta = (intensity - 0.35) * 0.22;
+      const kick = (1 - snap) * 0.09 * warp;
+      dx = (a ? kick : -kick) * (leftActive ? -1 : 1);
       break;
     }
 
     case 'verifying': {
-      const cycle = (t * 0.52) % 1;
-      const pull = Math.sin(cycle * Math.PI);
-      const pullEase = Math.pow(pull, 1.25);
-      dx = -nx * pullEase * 0.28 * warp;
-      dy = -ny * pullEase * 0.28 * warp;
-      const coreGlow = Math.exp(-(dist * dist) / (0.65 - pullEase * 0.38));
-      const outerFade = 1 - ndist * 0.55 * pullEase;
-      intensity = clamp01(coreGlow * (0.45 + 0.55 * pullEase) * outerFade);
-      scale = 0.96 - 0.22 * pullEase * (0.4 + 0.6 * ndist);
+      // Magnetic inward tension → bright dense core lock → calm release
+      const cycle = (t * 0.46) % 1;
+      const pull =
+        cycle < 0.5
+          ? easeInOutCubic(cycle * 2)
+          : easeInOutCubic((1 - cycle) * 2);
+      dx = -nx * pull * 0.32 * warp;
+      dy = -ny * pull * 0.32 * warp;
+      const focusSigma = 0.72 - pull * 0.46;
+      const coreGlow = Math.exp(-(dist * dist) / Math.max(0.14, focusSigma));
+      const lockPulse =
+        cycle > 0.42 && cycle < 0.58
+          ? Math.sin(((cycle - 0.42) / 0.16) * Math.PI) * 0.35
+          : 0;
+      intensity = clamp01(coreGlow * (0.35 + 0.65 * pull) + lockPulse * (1 - ndist * 0.6));
+      scaleDelta = -0.24 * pull * (0.35 + 0.65 * ndist) + lockPulse * 0.16;
       break;
     }
 
     case 'shipping': {
-      const cycle = (t * 0.82) % 1;
-      const sweepX = cycle * 3.0 - 1.5;
-      const d = Math.abs(nx - sweepX);
-      const beam = Math.exp(-(d * d) / 0.24);
-      dx = beam * 0.2 * warp;
-      const lockIn = cycle > 0.82 ? Math.sin(((cycle - 0.82) / 0.18) * Math.PI) * 0.42 : 0;
-      intensity = clamp01(beam * 0.95 + lockIn);
-      scale = 0.86 + 0.18 * beam;
+      // High-velocity kinetic beam with forward warp + unified settle flash
+      const cycle = (t * 0.72) % 1;
+      const sweepPos = easeInOutCubic(clamp01(cycle / 0.76)) * 3.2 - 1.6;
+      const d = nx - sweepPos;
+      // Asymmetric comet profile: sharp front edge, smooth trailing tail
+      const beam =
+        d > 0
+          ? Math.exp(-(d * d) / 0.12)
+          : Math.exp(-(d * d) / 0.42);
+      const settle =
+        cycle > 0.76
+          ? Math.sin(((cycle - 0.76) / 0.24) * Math.PI) * 0.45
+          : 0;
+      intensity = clamp01(beam * 0.96 + settle);
+      scaleDelta = beam * 0.24 + settle * 0.08 - 0.08;
+      dx = beam * 0.24 * warp;
       break;
     }
   }
 
   const finalIntensity = stepped ? quantize(intensity, 4) : intensity;
   const opacity = floor + finalIntensity * (1 - floor);
+  const scale = Math.max(0.45, 1 + scaleDelta * scaleDepth);
 
-  return { opacity, scale, dx, dy };
+  return {
+    opacity,
+    scale,
+    dx,
+    dy,
+    colorMix: finalIntensity,
+  };
 }

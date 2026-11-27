@@ -1,26 +1,43 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Code2, Film, Upload, Volume2, VolumeX } from 'lucide-react';
+import {
+  Code2,
+  Film,
+  Grid2x2,
+  PanelRight,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { STATE_DEFINITIONS, ThinkingStateId } from './engine/states';
-import { GridSize, PRESETS, StudioConfig } from './engine/presets';
+import { GridSize, INITIAL_CONFIG, isLightHex, StudioConfig } from './engine/presets';
 import { loadLogoFile, SampledLogo, sampleImageToMask } from './engine/logoSampler';
 import { playTick } from './engine/sound';
 import { OverviewStage } from './components/OverviewStage';
 import { SoloStage } from './components/SoloStage';
-import { FloatingDock } from './components/FloatingDock';
+import { InspectorPanel } from './components/InspectorPanel';
 import { ReelPlayer } from './components/ReelPlayer';
 import { ExportModal } from './components/ExportModal';
 
 export function App() {
-  const [config, setConfig] = useState<StudioConfig>(() => PRESETS[0].config);
-  const [soloState, setSoloState] = useState<ThinkingStateId | null>(null);
+  const [config, setConfig] = useState<StudioConfig>(() => ({
+    ...INITIAL_CONFIG,
+    labels: { ...INITIAL_CONFIG.labels },
+    customMask: INITIAL_CONFIG.customMask.map((r) => [...r]),
+  }));
+  const [view, setView] = useState<'grid' | 'solo'>('grid');
+  const [soloState, setSoloState] = useState<ThinkingStateId>('searching');
   const [paused, setPaused] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [showDots, setShowDots] = useState(true);
   const [reelOpen, setReelOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
   // Uploaded logo state
   const [uploadedLogo, setUploadedLogo] = useState<SampledLogo | null>(null);
-  const [logoThreshold, setLogoThreshold] = useState(0.35);
+  const [logoThreshold, setLogoThreshold] = useState(0.34);
   const [logoInvert, setLogoInvert] = useState(false);
   const [draggingFile, setDraggingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -32,13 +49,11 @@ export function App() {
     [soundEnabled]
   );
 
-  // Re-sample uploaded logo whenever resolution, threshold, or invert changes
   const resampleLogo = useCallback(
     (logo: SampledLogo, size: GridSize, threshold: number, invert: boolean) => {
       const mask = sampleImageToMask(logo.image, size, threshold, invert);
       setConfig((prev) => ({
         ...prev,
-        presetId: 'custom',
         brandName: logo.name,
         gridSize: size,
         maskShape: 'custom',
@@ -53,11 +68,11 @@ export function App() {
       try {
         const loaded = await loadLogoFile(file);
         setUploadedLogo(loaded);
-        const targetSize: GridSize = config.gridSize < 7 ? 7 : config.gridSize;
+        const targetSize: GridSize = config.gridSize < 7 ? 9 : config.gridSize;
         resampleLogo(loaded, targetSize, logoThreshold, logoInvert);
         tick('snap');
       } catch {
-        // Ignore invalid files silently
+        // Ignore unsupported files
       }
     },
     [config.gridSize, logoThreshold, logoInvert, resampleLogo, tick]
@@ -74,14 +89,15 @@ export function App() {
     [uploadedLogo, config.maskShape, logoThreshold, logoInvert, resampleLogo]
   );
 
-  const applyPreset = (presetId: string) => {
-    const found = PRESETS.find((p) => p.id === presetId);
-    if (!found) return;
+  const handleReset = () => {
     tick('snap');
+    setUploadedLogo(null);
+    setLogoInvert(false);
+    setLogoThreshold(0.34);
     setConfig({
-      ...found.config,
-      labels: { ...found.config.labels },
-      customMask: found.config.customMask.map((r) => [...r]),
+      ...INITIAL_CONFIG,
+      labels: { ...INITIAL_CONFIG.labels },
+      customMask: INITIAL_CONFIG.customMask.map((r) => [...r]),
     });
   };
 
@@ -94,7 +110,7 @@ export function App() {
       if (e.key === 'Escape') {
         if (reelOpen) setReelOpen(false);
         else if (exportOpen) setExportOpen(false);
-        else if (soloState) setSoloState(null);
+        else if (view === 'solo') setView('grid');
         return;
       }
       if (reelOpen || exportOpen) return;
@@ -102,6 +118,10 @@ export function App() {
       if (e.key === ' ') {
         e.preventDefault();
         setPaused((p) => !p);
+        tick('soft');
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        setInspectorOpen((v) => !v);
         tick('soft');
       } else if (e.key.toLowerCase() === 'r') {
         setReelOpen(true);
@@ -113,6 +133,7 @@ export function App() {
         const def = STATE_DEFINITIONS[Number(e.key) - 1];
         if (def) {
           setSoloState(def.id);
+          setView('solo');
           tick('crisp');
         }
       }
@@ -120,13 +141,9 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [reelOpen, exportOpen, soloState, tick]);
+  }, [reelOpen, exportOpen, view, tick]);
 
-  const isLight = config.theme === 'light';
-  const mutedBtn = isLight
-    ? 'text-black/55 hover:text-black'
-    : 'text-white/50 hover:text-white';
-  const activeBtn = isLight ? 'bg-[#0a0a0c] text-white' : 'bg-white text-black';
+  const canvasIsLight = isLightHex(config.canvasColor);
 
   return (
     <div
@@ -141,9 +158,7 @@ export function App() {
         const file = e.dataTransfer.files?.[0];
         if (file) handleFile(file);
       }}
-      className={`relative min-h-[100dvh] w-full flex flex-col justify-between transition-colors duration-300 ${
-        isLight ? 'bg-white text-[#0a0a0c]' : 'bg-black text-white'
-      }`}
+      className="h-[100dvh] w-full flex flex-col overflow-hidden bg-[#0d0d10] text-white"
     >
       <input
         ref={fileInputRef}
@@ -157,64 +172,71 @@ export function App() {
         }}
       />
 
-      {/* Quiet Single-Line Top Bar */}
-      <header className="relative z-20 flex items-center justify-between px-6 sm:px-8 h-14">
-        <button
-          type="button"
-          onClick={() => {
-            setSoloState(null);
-            tick('soft');
-          }}
-          className="text-[14px] font-medium tracking-[-0.02em] cursor-pointer"
-        >
-          thinking
-        </button>
-
-        {/* Presets */}
-        <nav aria-label="Presets" className="hidden sm:flex items-center gap-1 text-[12.5px]">
-          {PRESETS.map((preset) => {
-            const active = config.presetId === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => applyPreset(preset.id)}
-                className={`px-2.5 py-1 transition-colors cursor-pointer ${
-                  active ? activeBtn : mutedBtn
-                }`}
-              >
-                {preset.name}
-              </button>
-            );
-          })}
-          {uploadedLogo && (
-            <button
-              type="button"
-              onClick={() => resampleLogo(uploadedLogo, config.gridSize, logoThreshold, logoInvert)}
-              className={`px-2.5 py-1 transition-colors cursor-pointer ${
-                config.presetId === 'custom' ? activeBtn : mutedBtn
-              }`}
-            >
-              {uploadedLogo.name}
-            </button>
-          )}
-        </nav>
-
-        {/* Actions */}
-        <div className="flex items-center gap-1.5 text-[12.5px]">
+      {/* Top Studio Header (Rive / Runway inspired) */}
+      <header className="h-12 shrink-0 flex items-center justify-between px-4 bg-[#0d0d10] border-b border-white/[0.08]">
+        {/* Left: Exact 3x3 Tembo-inspired mark + editable brand name */}
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 transition-colors cursor-pointer ${
-              isLight
-                ? 'bg-black/[0.06] text-[#0a0a0c] hover:bg-black/[0.11]'
-                : 'bg-white/[0.08] text-white hover:bg-white/[0.14]'
+            onClick={() => {
+              setView('grid');
+              tick('soft');
+            }}
+            className="flex items-center gap-2 cursor-pointer"
+          >
+            <svg width="15" height="15" viewBox="0 0 15 15" className="fill-white" aria-hidden="true">
+              <rect x="0" y="0" width="4.2" height="4.2" rx="0.8" />
+              <rect x="5.4" y="0" width="4.2" height="4.2" rx="0.8" />
+              <rect x="10.8" y="0" width="4.2" height="4.2" rx="0.8" />
+              <rect x="5.4" y="5.4" width="4.2" height="4.2" rx="0.8" />
+              <rect x="0" y="10.8" width="4.2" height="4.2" rx="0.8" />
+              <rect x="10.8" y="10.8" width="4.2" height="4.2" rx="0.8" />
+            </svg>
+            <span className="text-[13.5px] font-medium tracking-[-0.02em]">thinking</span>
+          </button>
+          <span className="text-white/20">/</span>
+          <input
+            value={config.brandName}
+            onChange={(e) => patchConfig({ brandName: e.target.value })}
+            aria-label="Project name"
+            className="w-28 bg-transparent text-[13px] text-white/70 focus:text-white outline-none truncate"
+          />
+        </div>
+
+        {/* Center: Grid | Solo segmented switch (Rive Design | Animate pattern) */}
+        <div className="hidden sm:flex items-center rounded-lg bg-white/[0.05] p-0.5 border border-white/[0.07]">
+          <button
+            type="button"
+            onClick={() => {
+              setView('grid');
+              tick('soft');
+            }}
+            className={`rounded-md px-3 py-1 text-[12px] transition-colors cursor-pointer ${
+              view === 'grid'
+                ? 'bg-white text-black font-medium'
+                : 'text-white/55 hover:text-white'
             }`}
           >
-            <Upload className="h-3.5 w-3.5" />
-            <span>Upload logo</span>
+            Grid
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setView('solo');
+              tick('soft');
+            }}
+            className={`rounded-md px-3 py-1 text-[12px] transition-colors cursor-pointer ${
+              view === 'solo'
+                ? 'bg-white text-black font-medium'
+                : 'text-white/55 hover:text-white'
+            }`}
+          >
+            Solo
+          </button>
+        </div>
 
+        {/* Right: Primary studio actions */}
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -225,7 +247,7 @@ export function App() {
               });
             }}
             title="Toggle sound"
-            className={`flex h-8 w-8 items-center justify-center transition-colors cursor-pointer ${mutedBtn}`}
+            className="flex h-7 w-7 items-center justify-center rounded-md text-white/55 hover:bg-white/[0.07] hover:text-white cursor-pointer"
           >
             {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
           </button>
@@ -236,7 +258,7 @@ export function App() {
               tick('snap');
               setReelOpen(true);
             }}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 transition-colors cursor-pointer ${mutedBtn}`}
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[12px] text-white/85 hover:bg-white/[0.1] cursor-pointer"
           >
             <Film className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Reel</span>
@@ -248,85 +270,147 @@ export function App() {
               tick('crisp');
               setExportOpen(true);
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 transition-opacity hover:opacity-90 cursor-pointer ${activeBtn}`}
+            className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-1 text-[12px] font-medium text-black hover:bg-white/90 cursor-pointer"
           >
             <Code2 className="h-3.5 w-3.5" />
             <span>Export</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              tick('soft');
+              setInspectorOpen((v) => !v);
+            }}
+            title="Toggle inspector (Tab)"
+            className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors cursor-pointer ${
+              inspectorOpen
+                ? 'bg-white/[0.1] text-white'
+                : 'text-white/55 hover:bg-white/[0.07] hover:text-white'
+            }`}
+          >
+            <PanelRight className="h-3.5 w-3.5" />
+          </button>
         </div>
       </header>
 
-      {/* Main Stage */}
-      <main className="relative z-10 flex flex-1 flex-col items-center justify-center py-8 pb-24">
-        {soloState ? (
-          <SoloStage
-            config={config}
-            activeState={soloState}
-            paused={paused}
-            onBack={() => {
-              tick('soft');
-              setSoloState(null);
-            }}
-            onSelectState={(id) => {
-              tick('crisp');
-              setSoloState(id);
-            }}
-            onUpdateLabel={(id, next) => {
-              setConfig((prev) => ({
-                ...prev,
-                labels: { ...prev.labels, [id]: next },
-              }));
-            }}
-            onUpdateCustomMask={(nextMask) => {
-              setConfig((prev) => ({
-                ...prev,
-                presetId: 'custom',
-                maskShape: 'custom',
-                customMask: nextMask,
-              }));
-            }}
-            onTick={tick}
-          />
-        ) : (
-          <OverviewStage
-            config={config}
-            paused={paused}
-            onSelectState={(id) => {
-              tick('crisp');
-              setSoloState(id);
-            }}
-          />
-        )}
-      </main>
+      {/* Main Studio Body: Canvas + Right Inspector */}
+      <div className="flex flex-1 min-h-0">
+        {/* Living Canvas Stage */}
+        <main
+          className={`relative flex-1 min-w-0 flex items-center justify-center overflow-auto transition-colors duration-300 ${
+            showDots ? (canvasIsLight ? 'canvas-dots-light' : 'canvas-dots-dark') : ''
+          }`}
+          style={{ backgroundColor: config.canvasColor }}
+        >
+          {view === 'solo' ? (
+            <SoloStage
+              config={config}
+              activeState={soloState}
+              paused={paused}
+              onSelectState={(id) => {
+                tick('crisp');
+                setSoloState(id);
+              }}
+              onUpdateLabel={(id, next) => {
+                setConfig((prev) => ({
+                  ...prev,
+                  labels: { ...prev.labels, [id]: next },
+                }));
+              }}
+              onUpdateCustomMask={(nextMask) => {
+                setConfig((prev) => ({
+                  ...prev,
+                  maskShape: 'custom',
+                  customMask: nextMask,
+                }));
+              }}
+              onTick={tick}
+            />
+          ) : (
+            <OverviewStage
+              config={config}
+              paused={paused}
+              onSelectState={(id) => {
+                tick('crisp');
+                setSoloState(id);
+                setView('solo');
+              }}
+            />
+          )}
 
-      {/* Quiet Bottom Instrument Bar */}
-      <FloatingDock
-        config={config}
-        paused={paused}
-        hasUploadedLogo={Boolean(uploadedLogo)}
-        logoThreshold={logoThreshold}
-        logoInvert={logoInvert}
-        onTogglePause={() => {
-          tick('soft');
-          setPaused((p) => !p);
-        }}
-        onChange={patchConfig}
-        onChangeLogoThreshold={(v) => {
-          setLogoThreshold(v);
-          if (uploadedLogo) resampleLogo(uploadedLogo, config.gridSize, v, logoInvert);
-        }}
-        onToggleLogoInvert={() => {
-          const next = !logoInvert;
-          setLogoInvert(next);
-          if (uploadedLogo) resampleLogo(uploadedLogo, config.gridSize, logoThreshold, next);
-        }}
-        onTick={tick}
-      />
+          {/* Compact Runway-style Bottom Canvas Micro-Bar */}
+          <div className="fixed bottom-4 left-4 sm:left-1/2 sm:-translate-x-1/2 z-20 flex items-center gap-1 rounded-lg border border-white/[0.09] bg-[#0d0d10]/90 p-1 text-white backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => {
+                tick('soft');
+                setPaused((p) => !p);
+              }}
+              title="Play / Pause (Space)"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-white/75 hover:bg-white/[0.09] hover:text-white cursor-pointer"
+            >
+              {paused ? <Play className="h-3.5 w-3.5 fill-current" /> : <Pause className="h-3.5 w-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                tick('soft');
+                setShowDots((d) => !d);
+              }}
+              title="Toggle canvas dot grid"
+              className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors cursor-pointer ${
+                showDots
+                  ? 'bg-white/[0.1] text-white'
+                  : 'text-white/55 hover:bg-white/[0.09] hover:text-white'
+              }`}
+            >
+              <Grid2x2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleReset}
+              title="Reset to Tembo defaults"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-white/55 hover:bg-white/[0.09] hover:text-white cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </main>
+
+        {/* Right-Hand Studio Inspector */}
+        {inspectorOpen && (
+          <div className="hidden md:block h-full">
+            <InspectorPanel
+              config={config}
+              uploadedLogoName={uploadedLogo?.name ?? null}
+              logoThreshold={logoThreshold}
+              logoInvert={logoInvert}
+              onChange={patchConfig}
+              onTriggerUpload={() => fileInputRef.current?.click()}
+              onClearLogo={() => {
+                setUploadedLogo(null);
+                patchConfig({ maskShape: 'tembo', brandName: 'Tembo' });
+              }}
+              onChangeLogoThreshold={(v) => {
+                setLogoThreshold(v);
+                if (uploadedLogo) resampleLogo(uploadedLogo, config.gridSize, v, logoInvert);
+              }}
+              onToggleLogoInvert={() => {
+                const next = !logoInvert;
+                setLogoInvert(next);
+                if (uploadedLogo) resampleLogo(uploadedLogo, config.gridSize, logoThreshold, next);
+              }}
+              onTick={tick}
+            />
+          </div>
+        )}
+      </div>
 
       {/* Drag & Drop Logo Overlay */}
       {draggingFile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 text-white pointer-events-none">
-          <div className="px-6 py-4 bg-[#141418] text-[14px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm pointer-events-none">
+          <div className="rounded-xl border border-white/20 bg-[#0d0d10] px-6 py-4 text-[14px] text-white">
             Drop SVG or PNG logo to generate thinking states
           </div>
         </div>
@@ -337,7 +421,7 @@ export function App() {
       {exportOpen && (
         <ExportModal
           config={config}
-          activeState={soloState ?? 'searching'}
+          activeState={soloState}
           onClose={() => setExportOpen(false)}
         />
       )}

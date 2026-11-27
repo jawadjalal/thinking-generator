@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { STATE_DEFINITIONS, ThinkingStateId } from '../engine/states';
 import {
   createCircleMask,
   createFullMask,
   createTemboMask,
   getActiveMask,
+  isLightHex,
   StudioConfig,
   SymmetryMode,
 } from '../engine/presets';
@@ -16,7 +17,6 @@ interface SoloStageProps {
   config: StudioConfig;
   activeState: ThinkingStateId;
   paused: boolean;
-  onBack: () => void;
   onSelectState: (id: ThinkingStateId) => void;
   onUpdateLabel: (id: ThinkingStateId, next: string) => void;
   onUpdateCustomMask: (nextMask: boolean[][]) => void;
@@ -27,7 +27,6 @@ export const SoloStage: React.FC<SoloStageProps> = ({
   config,
   activeState,
   paused,
-  onBack,
   onSelectState,
   onUpdateLabel,
   onUpdateCustomMask,
@@ -38,8 +37,7 @@ export const SoloStage: React.FC<SoloStageProps> = ({
   const [editingLabel, setEditingLabel] = useState(false);
 
   const mask = getActiveMask(config.gridSize, config.maskShape, config.customMask);
-  const isLight = config.theme === 'light';
-  const cellColor = isLight ? '#0a0a0c' : '#ffffff';
+  const isLight = isLightHex(config.canvasColor);
 
   const handleToggleCell = (row: number, col: number, forceValue?: boolean) => {
     const size = config.gridSize;
@@ -78,51 +76,26 @@ export const SoloStage: React.FC<SoloStageProps> = ({
   const surfaceBg = isLight ? 'bg-black/[0.05]' : 'bg-white/[0.06]';
 
   return (
-    <div className="w-full max-w-[740px] px-6 animate-stage-enter flex flex-col items-center">
-      {/* Minimal top utility row */}
-      <div className="mb-10 flex items-center gap-3 text-[12.5px]">
-        <button
-          type="button"
-          onClick={onBack}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 transition-colors cursor-pointer ${mutedText}`}
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          All states
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            onTick('crisp');
-            setSculptMode((v) => !v);
-          }}
-          className={`inline-flex items-center gap-1.5 px-3 py-1 transition-colors cursor-pointer ${
-            sculptMode
-              ? isLight
-                ? 'bg-[#0a0a0c] text-white'
-                : 'bg-white text-black'
-              : `${surfaceBg} ${isLight ? 'text-black/75 hover:text-black' : 'text-white/75 hover:text-white'}`
-          }`}
-        >
-          <Pencil className="h-3 w-3" />
-          {sculptMode ? 'Done sculpting' : 'Sculpt'}
-        </button>
-      </div>
-
-      {/* Hero enlarged matrix */}
-      <div className={`p-8 transition-colors ${sculptMode ? surfaceBg : ''}`}>
+    <div className="w-full max-w-[680px] px-6 animate-stage-enter flex flex-col items-center">
+      {/* Hero Matrix */}
+      <div className={`rounded-2xl p-8 transition-colors ${sculptMode ? surfaceBg : ''}`}>
         <ThinkingGrid
           state={activeState}
           gridSize={config.gridSize}
           mask={mask}
+          cellShape={config.cellShape}
           gapRatio={config.gapRatio}
-          cornerRadius={config.cornerRadius}
           speed={config.speed}
           floor={config.floor}
           warp={config.warp}
+          scaleDepth={config.scaleDepth}
           stepped={config.stepped}
-          size={184}
-          color={cellColor}
+          size={196}
+          primaryColor={config.primaryColor}
+          midColor={config.midColor}
+          secondaryColor={config.secondaryColor}
+          glow={config.glow}
+          hueSpin={config.hueSpin}
           paused={paused}
           sculptMode={sculptMode}
           symmetry={symmetry}
@@ -130,64 +103,8 @@ export const SoloStage: React.FC<SoloStageProps> = ({
         />
       </div>
 
-      {/* Inline sculpt controls (only visible while sculpting) */}
-      {sculptMode && (
-        <div
-          className={`mt-4 flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 text-[12px] ${surfaceBg}`}
-        >
-          {(['none', 'horizontal', 'quad'] as SymmetryMode[]).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => {
-                onTick('soft');
-                setSymmetry(mode);
-              }}
-              className={`px-2 py-0.5 capitalize transition-colors cursor-pointer ${
-                symmetry === mode
-                  ? isLight
-                    ? 'bg-[#0a0a0c] text-white'
-                    : 'bg-white text-black'
-                  : mutedText
-              }`}
-            >
-              {mode}
-            </button>
-          ))}
-          <span className="mx-1 opacity-25">|</span>
-          <button
-            type="button"
-            onClick={() => applyQuickMask('tembo')}
-            className={`px-2 py-0.5 cursor-pointer ${mutedText}`}
-          >
-            Tembo
-          </button>
-          <button
-            type="button"
-            onClick={() => applyQuickMask('circle')}
-            className={`px-2 py-0.5 cursor-pointer ${mutedText}`}
-          >
-            Circle
-          </button>
-          <button
-            type="button"
-            onClick={() => applyQuickMask('full')}
-            className={`px-2 py-0.5 cursor-pointer ${mutedText}`}
-          >
-            Fill
-          </button>
-          <button
-            type="button"
-            onClick={() => applyQuickMask('clear')}
-            className={`px-2 py-0.5 cursor-pointer ${mutedText}`}
-          >
-            Clear
-          </button>
-        </div>
-      )}
-
-      {/* Editable label */}
-      <div className="mt-7">
+      {/* Click-to-rename Shimmer Label */}
+      <div className="mt-5">
         {editingLabel ? (
           <input
             autoFocus
@@ -197,14 +114,14 @@ export const SoloStage: React.FC<SoloStageProps> = ({
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === 'Escape') setEditingLabel(false);
             }}
-            className={`w-44 bg-transparent text-center text-[18px] tracking-[-0.02em] outline-none ${
+            className={`w-48 bg-transparent text-center text-[19px] tracking-[-0.02em] outline-none ${
               isLight ? 'text-[#0a0a0c]' : 'text-white'
             }`}
           />
         ) : (
           <button
             type="button"
-            title="Click to rename"
+            title="Click to rename label"
             onClick={() => setEditingLabel(true)}
             className="cursor-text"
           >
@@ -212,15 +129,75 @@ export const SoloStage: React.FC<SoloStageProps> = ({
               text={config.labels[activeState]}
               shimmer={config.shimmer}
               speed={config.speed}
-              theme={config.theme}
+              primaryColor={config.primaryColor}
+              canvasColor={config.canvasColor}
               size="lg"
             />
           </button>
         )}
       </div>
 
-      {/* State switcher */}
-      <div className="mt-8 flex flex-wrap items-center justify-center gap-1">
+      {/* Sculpt toggle & inline helpers */}
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5 text-[11.5px]">
+        <button
+          type="button"
+          onClick={() => {
+            onTick('crisp');
+            setSculptMode((v) => !v);
+          }}
+          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+            sculptMode
+              ? isLight
+                ? 'bg-[#0a0a0c] text-white'
+                : 'bg-white text-black font-medium'
+              : `${surfaceBg} ${mutedText}`
+          }`}
+        >
+          <Pencil className="h-3 w-3" />
+          {sculptMode ? 'Done sculpting' : 'Sculpt cells'}
+        </button>
+
+        {sculptMode && (
+          <>
+            {(['none', 'horizontal', 'quad'] as SymmetryMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => {
+                  onTick('soft');
+                  setSymmetry(mode);
+                }}
+                className={`rounded-md px-2 py-1 capitalize transition-colors cursor-pointer ${
+                  symmetry === mode
+                    ? isLight
+                      ? 'bg-[#0a0a0c] text-white'
+                      : 'bg-white text-black'
+                    : mutedText
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => applyQuickMask('tembo')}
+              className={`rounded-md px-2 py-1 cursor-pointer ${mutedText}`}
+            >
+              Tembo
+            </button>
+            <button
+              type="button"
+              onClick={() => applyQuickMask('clear')}
+              className={`rounded-md px-2 py-1 cursor-pointer ${mutedText}`}
+            >
+              Clear
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* State Switcher Row */}
+      <div className="mt-7 flex flex-wrap items-center justify-center gap-1">
         {STATE_DEFINITIONS.map((def) => {
           const selected = def.id === activeState;
           return (
@@ -228,11 +205,11 @@ export const SoloStage: React.FC<SoloStageProps> = ({
               key={def.id}
               type="button"
               onClick={() => onSelectState(def.id)}
-              className={`px-2.5 py-1 text-[12px] transition-colors cursor-pointer ${
+              className={`rounded-md px-2.5 py-1 text-[12px] transition-colors cursor-pointer ${
                 selected
                   ? isLight
                     ? 'bg-[#0a0a0c] text-white'
-                    : 'bg-white text-black'
+                    : 'bg-white text-black font-medium'
                   : mutedText
               }`}
             >

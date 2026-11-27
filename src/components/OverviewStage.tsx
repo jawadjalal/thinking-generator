@@ -16,34 +16,38 @@ export const OverviewStage: React.FC<OverviewStageProps> = ({
   onSelectState,
 }) => {
   const mask = getActiveMask(config.gridSize, config.maskShape, config.customMask);
-  const cellColor = config.theme === 'light' ? '#0a0a0c' : '#ffffff';
 
   return (
-    <div className="w-full max-w-[780px] px-6">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-10 gap-y-12 sm:gap-x-16 sm:gap-y-16">
+    <div className="w-full max-w-[760px] px-6">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-8 gap-y-11 sm:gap-x-12 sm:gap-y-14">
         {STATE_DEFINITIONS.map((def, idx) => (
           <button
             key={def.id}
             type="button"
             onClick={() => onSelectState(def.id)}
-            style={{ animationDelay: `${idx * 40}ms` }}
+            style={{ animationDelay: `${idx * 35}ms` }}
             className="group animate-stage-enter flex flex-col items-center justify-center gap-4 py-2 focus:outline-none cursor-pointer"
           >
-            <div className="transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.08]">
+            <div className="transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.09]">
               <ThinkingGrid
                 state={def.id}
                 gridSize={config.gridSize}
                 mask={mask}
+                cellShape={config.cellShape}
                 gapRatio={config.gapRatio}
-                cornerRadius={config.cornerRadius}
                 speed={config.speed}
                 floor={config.floor}
                 warp={config.warp}
+                scaleDepth={config.scaleDepth}
                 stepped={config.stepped}
-                size={68}
-                color={cellColor}
+                size={72}
+                primaryColor={config.primaryColor}
+                midColor={config.midColor}
+                secondaryColor={config.secondaryColor}
+                glow={config.glow}
+                hueSpin={config.hueSpin}
                 paused={paused}
-                timeOffset={idx * 0.22}
+                timeOffset={idx * 0.25}
               />
             </div>
 
@@ -51,7 +55,8 @@ export const OverviewStage: React.FC<OverviewStageProps> = ({
               text={config.labels[def.id]}
               shimmer={config.shimmer}
               speed={config.speed}
-              theme={config.theme}
+              primaryColor={config.primaryColor}
+              canvasColor={config.canvasColor}
               size="md"
             />
           </button>

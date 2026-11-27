@@ -1,19 +1,24 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { evaluateCell, ThinkingStateId } from '../engine/states';
-import { GridSize, SymmetryMode } from '../engine/presets';
+import { CellShape, GridSize, hexToRgb, sampleCellColor, SymmetryMode } from '../engine/presets';
 
 interface ThinkingGridProps {
   state: ThinkingStateId;
   gridSize: GridSize;
   mask: boolean[][];
+  cellShape: CellShape;
   gapRatio: number;
-  cornerRadius: number;
   speed: number;
   floor: number;
   warp: number;
+  scaleDepth: number;
   stepped: boolean;
   size: number;
-  color: string;
+  primaryColor: string;
+  midColor: string;
+  secondaryColor: string;
+  glow: number;
+  hueSpin: number;
   paused?: boolean;
   sculptMode?: boolean;
   symmetry?: SymmetryMode;
@@ -25,14 +30,19 @@ export const ThinkingGrid: React.FC<ThinkingGridProps> = ({
   state,
   gridSize,
   mask,
+  cellShape,
   gapRatio,
-  cornerRadius,
   speed,
   floor,
   warp,
+  scaleDepth,
   stepped,
   size,
-  color,
+  primaryColor,
+  midColor,
+  secondaryColor,
+  glow,
+  hueSpin,
   paused = false,
   sculptMode = false,
   onToggleCell,
@@ -61,6 +71,10 @@ export const ThinkingGrid: React.FC<ThinkingGridProps> = ({
     const cellSpan = 100 / gridSize;
     const gap = cellSpan * gapRatio;
     const baseCell = cellSpan - gap;
+    const isDiamond = cellShape === 'diamond';
+    const secRgb = hexToRgb(secondaryColor);
+    const midRgb = hexToRgb(midColor);
+    const priRgb = hexToRgb(primaryColor);
 
     const renderAt = (t: number) => {
       for (let i = 0; i < cells.length; i++) {
@@ -76,49 +90,90 @@ export const ThinkingGrid: React.FC<ThinkingGridProps> = ({
             el.setAttribute('y', y.toFixed(2));
             el.setAttribute('width', baseCell.toFixed(2));
             el.setAttribute('height', baseCell.toFixed(2));
-            el.setAttribute('opacity', '0.07');
+            el.setAttribute('fill', midColor);
+            el.setAttribute('opacity', '0.09');
+            el.removeAttribute('transform');
           } else {
             el.setAttribute('opacity', '0');
           }
           continue;
         }
 
-        const sample = evaluateCell(cell.r, cell.c, gridSize, state, t, stepped, floor, warp);
-        const cx = cell.c * cellSpan + cellSpan / 2 + sample.dx * cellSpan;
-        const cy = cell.r * cellSpan + cellSpan / 2 + sample.dy * cellSpan;
-        const w = baseCell * sample.scale;
+        const s = evaluateCell(
+          cell.r,
+          cell.c,
+          gridSize,
+          state,
+          t,
+          stepped,
+          floor,
+          warp,
+          scaleDepth
+        );
+        const cx = cell.c * cellSpan + cellSpan / 2 + s.dx * cellSpan;
+        const cy = cell.r * cellSpan + cellSpan / 2 + s.dy * cellSpan;
+        const w = baseCell * s.scale * (isDiamond ? 0.76 : 1);
+
+        const spatialPhase = (cell.r + cell.c) / Math.max(1, gridSize * 2 - 2);
+        const [r, g, b] = sampleCellColor(
+          secRgb,
+          midRgb,
+          priRgb,
+          s.colorMix,
+          hueSpin,
+          spatialPhase,
+          t
+        );
 
         el.setAttribute('x', (cx - w / 2).toFixed(2));
         el.setAttribute('y', (cy - w / 2).toFixed(2));
         el.setAttribute('width', w.toFixed(2));
         el.setAttribute('height', w.toFixed(2));
-        el.setAttribute('opacity', sample.opacity.toFixed(3));
+        el.setAttribute('opacity', s.opacity.toFixed(3));
+        el.setAttribute('fill', `rgb(${r},${g},${b})`);
+        if (isDiamond) {
+          el.setAttribute('transform', `rotate(45 ${cx.toFixed(2)} ${cy.toFixed(2)})`);
+        } else {
+          el.removeAttribute('transform');
+        }
       }
     };
 
     const tick = (now: number) => {
-      if (lastFrameRef.current === null) {
-        lastFrameRef.current = now;
-      }
+      if (lastFrameRef.current === null) lastFrameRef.current = now;
       const dt = (now - lastFrameRef.current) / 1000;
       lastFrameRef.current = now;
-
       if (!paused) {
         elapsedRef.current += Math.min(dt, 0.05) * speed;
       }
-
       renderAt(elapsedRef.current);
       raf = requestAnimationFrame(tick);
     };
 
     renderAt(elapsedRef.current);
     raf = requestAnimationFrame(tick);
-
     return () => {
       cancelAnimationFrame(raf);
       lastFrameRef.current = null;
     };
-  }, [cells, gridSize, gapRatio, state, speed, floor, warp, stepped, paused, sculptMode]);
+  }, [
+    cells,
+    gridSize,
+    cellShape,
+    gapRatio,
+    state,
+    speed,
+    floor,
+    warp,
+    scaleDepth,
+    stepped,
+    primaryColor,
+    midColor,
+    secondaryColor,
+    hueSpin,
+    paused,
+    sculptMode,
+  ]);
 
   useEffect(() => {
     if (!sculptMode) return;
@@ -131,13 +186,26 @@ export const ThinkingGrid: React.FC<ThinkingGridProps> = ({
 
   const cellSpan = 100 / gridSize;
   const baseCell = cellSpan * (1 - gapRatio);
-  const rx = baseCell * cornerRadius;
+  const rx =
+    cellShape === 'dot'
+      ? baseCell * 0.5
+      : cellShape === 'squircle'
+      ? baseCell * 0.24
+      : cellShape === 'diamond'
+      ? baseCell * 0.12
+      : baseCell * 0.04;
+
+  const glowStyle =
+    glow > 0.01
+      ? { filter: `drop-shadow(0 0 ${(glow * 16).toFixed(1)}px ${midColor}90)` }
+      : undefined;
 
   return (
     <svg
       width={size}
       height={size}
-      viewBox="-10 -10 120 120"
+      viewBox="-12 -12 124 124"
+      style={glowStyle}
       className={sculptMode ? 'select-none touch-none cursor-crosshair' : 'select-none'}
       aria-hidden={!sculptMode}
     >
@@ -149,7 +217,6 @@ export const ThinkingGrid: React.FC<ThinkingGridProps> = ({
           }}
           rx={rx}
           ry={rx}
-          fill={color}
           onPointerDown={
             sculptMode && onToggleCell
               ? (e) => {

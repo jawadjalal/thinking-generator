@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Circle, Download, RotateCcw, X } from 'lucide-react';
 import { evaluateCell, STATE_DEFINITIONS, ThinkingStateId } from '../engine/states';
-import { getActiveMask, StudioConfig } from '../engine/presets';
+import { getActiveMask, hexToRgb, isLightHex, sampleCellColor, StudioConfig } from '../engine/presets';
 import { ThinkingGrid } from './ThinkingGrid';
 import { ShimmerLabel } from './ShimmerLabel';
 
@@ -38,8 +38,7 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
   const hudTimeoutRef = useRef<number | null>(null);
 
   const mask = getActiveMask(config.gridSize, config.maskShape, config.customMask);
-  const isLight = config.theme === 'light';
-  const cellColor = isLight ? '#0a0a0c' : '#ffffff';
+  const isLight = isLightHex(config.canvasColor);
 
   useEffect(() => {
     let raf = 0;
@@ -104,6 +103,19 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
 
     recorder.start();
 
+    const secRgb = hexToRgb(config.secondaryColor);
+    const midRgb = hexToRgb(config.midColor);
+    const priRgb = hexToRgb(config.primaryColor);
+    const isDiamond = config.cellShape === 'diamond';
+    const radiusRatio =
+      config.cellShape === 'dot'
+        ? 0.5
+        : config.cellShape === 'squircle'
+        ? 0.24
+        : config.cellShape === 'diamond'
+        ? 0.12
+        : 0.04;
+
     const drawMatrix = (
       cx: number,
       cy: number,
@@ -129,18 +141,36 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
             t * config.speed,
             config.stepped,
             config.floor,
-            config.warp
+            config.warp,
+            config.scaleDepth
           );
           const x = ox + c * cellSpan + cellSpan / 2 + s.dx * cellSpan;
           const y = oy + r * cellSpan + cellSpan / 2 + s.dy * cellSpan;
-          const w = baseCell * s.scale;
-          const rad = w * config.cornerRadius;
+          const w = baseCell * s.scale * (isDiamond ? 0.76 : 1);
+          const rad = w * radiusRatio;
+
+          const spatialPhase = (r + c) / Math.max(1, config.gridSize * 2 - 2);
+          const [cr, cg, cb] = sampleCellColor(
+            secRgb,
+            midRgb,
+            priRgb,
+            s.colorMix,
+            config.hueSpin,
+            spatialPhase,
+            t * config.speed
+          );
 
           ctx.save();
           ctx.globalAlpha = s.opacity * alpha;
-          ctx.fillStyle = cellColor;
+          ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+          if (config.glow > 0.01) {
+            ctx.shadowColor = config.midColor;
+            ctx.shadowBlur = config.glow * 26 * s.colorMix;
+          }
+          ctx.translate(x, y);
+          if (isDiamond) ctx.rotate(Math.PI / 4);
           ctx.beginPath();
-          ctx.roundRect(x - w / 2, y - w / 2, w, w, rad);
+          ctx.roundRect(-w / 2, -w / 2, w, w, rad);
           ctx.fill();
           ctx.restore();
         }
@@ -166,18 +196,13 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
         const cycle = (t * config.speed * 0.45) % 1;
         const sweepX = cx - w + cycle * (w * 2);
         const grad = ctx.createLinearGradient(sweepX - 90, cy, sweepX + 90, cy);
-        if (isLight) {
-          grad.addColorStop(0, 'rgba(10,10,12,0.34)');
-          grad.addColorStop(0.5, 'rgba(10,10,12,0.96)');
-          grad.addColorStop(1, 'rgba(10,10,12,0.34)');
-        } else {
-          grad.addColorStop(0, 'rgba(255,255,255,0.32)');
-          grad.addColorStop(0.5, 'rgba(255,255,255,0.98)');
-          grad.addColorStop(1, 'rgba(255,255,255,0.32)');
-        }
+        const dim = isLight ? 'rgba(10,10,12,0.34)' : 'rgba(255,255,255,0.32)';
+        grad.addColorStop(0, dim);
+        grad.addColorStop(0.5, config.primaryColor);
+        grad.addColorStop(1, dim);
         ctx.fillStyle = grad;
       } else {
-        ctx.fillStyle = cellColor;
+        ctx.fillStyle = isLight ? 'rgba(10,10,12,0.85)' : 'rgba(255,255,255,0.85)';
       }
 
       ctx.fillText(text, cx, cy);
@@ -190,7 +215,7 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
         const t = (now - startTime) / 1000;
         setRecordProgress(Math.min(1, t / TOTAL_DURATION));
 
-        ctx.fillStyle = isLight ? '#ffffff' : '#000000';
+        ctx.fillStyle = config.canvasColor;
         ctx.fillRect(0, 0, W, H);
 
         const act = getActAt(t, config.reelStates);
@@ -208,21 +233,21 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
             const fade = Math.min(1, Math.max(0, (t - idx * 0.08) / 0.4));
             const x = startX + col * colGap;
             const y = startY + row * rowGap;
-            drawMatrix(x, y, 124, def.id, t + idx * 0.2, fade);
-            drawShimmerText(config.labels[def.id], x, y + 104, 26, t + idx * 0.15, fade);
+            drawMatrix(x, y, 128, def.id, t + idx * 0.2, fade);
+            drawShimmerText(config.labels[def.id], x, y + 106, 26, t + idx * 0.15, fade);
           });
         } else if (act.kind === 'solo') {
-          drawMatrix(W / 2, H / 2 - 36, 280, act.state, t, 1);
+          drawMatrix(W / 2, H / 2 - 36, 290, act.state, t, 1);
           const label = act.trailingDots
             ? `${config.labels[act.state]}...`
             : config.labels[act.state];
-          drawShimmerText(label, W / 2, H / 2 + 168, 36, t, 1);
+          drawShimmerText(label, W / 2, H / 2 + 172, 36, t, 1);
         } else {
           const endAlpha = Math.min(1, (t - 9.6) / 0.4);
           drawShimmerText(brandTitle, W / 2, H / 2 - 14, 42, t, endAlpha);
           ctx.save();
-          ctx.globalAlpha = endAlpha * 0.42;
-          ctx.fillStyle = cellColor;
+          ctx.globalAlpha = endAlpha * 0.45;
+          ctx.fillStyle = isLight ? '#0a0a0c' : '#ffffff';
           ctx.font = '400 22px Switzer, system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.fillText('jawadjalal.com/thinking', W / 2, H / 2 + 42);
@@ -246,9 +271,8 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden ${
-        isLight ? 'bg-white text-[#0a0a0c]' : 'bg-black text-white'
-      }`}
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden"
+      style={{ backgroundColor: config.canvasColor }}
     >
       {act.kind === 'overview' && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-12 gap-y-12 sm:gap-x-16 sm:gap-y-16">
@@ -262,21 +286,27 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
                 state={def.id}
                 gridSize={config.gridSize}
                 mask={mask}
+                cellShape={config.cellShape}
                 gapRatio={config.gapRatio}
-                cornerRadius={config.cornerRadius}
                 speed={config.speed}
                 floor={config.floor}
                 warp={config.warp}
+                scaleDepth={config.scaleDepth}
                 stepped={config.stepped}
-                size={76}
-                color={cellColor}
+                size={80}
+                primaryColor={config.primaryColor}
+                midColor={config.midColor}
+                secondaryColor={config.secondaryColor}
+                glow={config.glow}
+                hueSpin={config.hueSpin}
                 timeOffset={idx * 0.2}
               />
               <ShimmerLabel
                 text={config.labels[def.id]}
                 shimmer={config.shimmer}
                 speed={config.speed}
-                theme={config.theme}
+                primaryColor={config.primaryColor}
+                canvasColor={config.canvasColor}
                 size="md"
               />
             </div>
@@ -290,20 +320,26 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
             state={act.state}
             gridSize={config.gridSize}
             mask={mask}
+            cellShape={config.cellShape}
             gapRatio={config.gapRatio}
-            cornerRadius={config.cornerRadius}
             speed={config.speed}
             floor={config.floor}
             warp={config.warp}
+            scaleDepth={config.scaleDepth}
             stepped={config.stepped}
-            size={196}
-            color={cellColor}
+            size={208}
+            primaryColor={config.primaryColor}
+            midColor={config.midColor}
+            secondaryColor={config.secondaryColor}
+            glow={config.glow}
+            hueSpin={config.hueSpin}
           />
           <ShimmerLabel
             text={act.trailingDots ? `${config.labels[act.state]}...` : config.labels[act.state]}
             shimmer={config.shimmer}
             speed={config.speed}
-            theme={config.theme}
+            primaryColor={config.primaryColor}
+            canvasColor={config.canvasColor}
             size="lg"
           />
         </div>
@@ -315,9 +351,10 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
             text={brandTitle}
             shimmer={config.shimmer}
             speed={config.speed}
-            theme={config.theme}
+            primaryColor={config.primaryColor}
+            canvasColor={config.canvasColor}
             size="lg"
-            className="!text-[24px]"
+            className="!text-[26px]"
           />
           <span className={`text-[13px] ${isLight ? 'text-black/45' : 'text-white/40'}`}>
             jawadjalal.com/thinking
@@ -325,22 +362,22 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
         </div>
       )}
 
-      {/* Auto-hiding flat Reel HUD */}
+      {/* Auto-hiding Reel HUD */}
       <div
-        className={`fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3 px-4 py-2 transition-opacity duration-300 ${
+        className={`fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3 rounded-lg border border-white/[0.1] bg-[#0d0d10]/95 px-4 py-2 text-white backdrop-blur-md transition-opacity duration-300 ${
           showHud || recording ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        } ${isLight ? 'bg-[#f4f4f6] text-[#0a0a0c]' : 'bg-[#0e0e11] text-white'}`}
+        }`}
       >
         <input
           value={brandTitle}
           onChange={(e) => setBrandTitle(e.target.value)}
           aria-label="End card title"
-          className="w-44 bg-transparent text-[12px] outline-none"
+          className="w-44 bg-transparent text-[12px] text-white outline-none"
         />
 
-        <div className="w-20 h-0.5 bg-current/20 overflow-hidden">
+        <div className="w-20 h-1 rounded-full bg-white/15 overflow-hidden">
           <div
-            className="h-full bg-current transition-[width] duration-75"
+            className="h-full bg-white transition-[width] duration-75"
             style={{ width: `${recording ? recordProgress * 100 : progressPct}%` }}
           />
         </div>
@@ -349,7 +386,7 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
           type="button"
           onClick={() => setElapsed(0)}
           title="Restart"
-          className="p-1 opacity-60 hover:opacity-100 cursor-pointer"
+          className="p-1 text-white/60 hover:text-white cursor-pointer"
         >
           <RotateCcw className="h-3.5 w-3.5" />
         </button>
@@ -358,12 +395,8 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
           type="button"
           disabled={recording}
           onClick={handleRecordWebM}
-          className={`inline-flex items-center gap-1.5 px-3 py-1 text-[12px] transition-colors cursor-pointer ${
-            recording
-              ? 'bg-red-600 text-white'
-              : isLight
-              ? 'bg-[#0a0a0c] text-white'
-              : 'bg-white text-black'
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
+            recording ? 'bg-red-600 text-white' : 'bg-white text-black hover:bg-white/90'
           }`}
         >
           {recording ? (
@@ -383,7 +416,7 @@ export const ReelPlayer: React.FC<ReelPlayerProps> = ({ config, onClose }) => {
           type="button"
           onClick={onClose}
           title="Close"
-          className="p-1 opacity-60 hover:opacity-100 cursor-pointer"
+          className="p-1 text-white/60 hover:text-white cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
