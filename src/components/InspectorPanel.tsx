@@ -156,7 +156,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </div>
 
         {/* Curated 8-Palette Swatch Grid */}
-        <div className="grid grid-cols-4 gap-1.5 mb-3.5">
+        <div className="grid grid-cols-4 gap-1.5 mb-3">
           {COLOR_PALETTES.map((pal) => {
             const active = config.paletteId === pal.id;
             return (
@@ -176,19 +176,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     hueSpin: pal.hueSpin,
                   });
                 }}
-                className={`group flex items-center gap-1.5 rounded-md border px-2 py-1.5 transition-all cursor-pointer ${
+                className={`group flex flex-col items-center gap-1 rounded-md border p-1.5 transition-all cursor-pointer ${
                   active
-                    ? 'border-white/65 bg-white/[0.11]'
-                    : 'border-white/[0.07] bg-white/[0.025] hover:border-white/25'
+                    ? 'border-white/70 bg-white/[0.11]'
+                    : 'border-white/[0.08] bg-white/[0.025] hover:border-white/25'
                 }`}
               >
                 <span
-                  className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/20"
+                  className="h-3.5 w-full rounded-sm border border-white/15"
                   style={{
-                    background: `linear-gradient(135deg, ${pal.primary} 0%, ${pal.mid} 50%, ${pal.secondary} 100%)`,
+                    background: `linear-gradient(90deg, ${pal.secondary} 0%, ${pal.mid} 55%, ${pal.primary} 100%)`,
                   }}
                 />
-                <span className="truncate text-[10.5px] text-white/75 group-hover:text-white">
+                <span className="text-[10px] leading-none text-white/75 group-hover:text-white">
                   {pal.name}
                 </span>
               </button>

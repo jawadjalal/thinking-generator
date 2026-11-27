@@ -123,7 +123,21 @@ function drawRoundedRect(buf, cx, cy, size, radius, alpha, rCol, gCol, bCol, bgR
   }
 }
 
-function drawMatrix(buf, cx, cy, boxSize, gridSize, mask, gapRatio, radiusRatio, stateId, t, alpha, pRgb, sRgb, bgRgb, stepped) {
+function shiftHueRgb(r, g, b, deg) {
+  if (Math.abs(deg) < 0.5) return [r, g, b];
+  const rad = (deg * Math.PI) / 180;
+  const cosA = Math.cos(rad);
+  const sinA = Math.sin(rad);
+  const k = (1 - cosA) / 3;
+  const s = Math.sqrt(1 / 3) * sinA;
+  return [
+    Math.max(0, Math.min(255, Math.round(r * (cosA + k) + g * (k - s) + b * (k + s)))),
+    Math.max(0, Math.min(255, Math.round(r * (k + s) + g * (cosA + k) + b * (k - s)))),
+    Math.max(0, Math.min(255, Math.round(r * (k - s) + g * (k + s) + b * (cosA + k)))),
+  ];
+}
+
+function drawMatrix(buf, cx, cy, boxSize, gridSize, mask, gapRatio, radiusRatio, stateId, t, alpha, pRgb, mRgb, sRgb, bgRgb, stepped, hueSpin = 0) {
   const cellSpan = boxSize / gridSize;
   const gap = cellSpan * gapRatio;
   const baseCell = cellSpan - gap;
@@ -133,13 +147,30 @@ function drawMatrix(buf, cx, cy, boxSize, gridSize, mask, gapRatio, radiusRatio,
   for (let r = 0; r < gridSize; r++) {
     for (let c = 0; c < gridSize; c++) {
       if (!mask[r][c]) continue;
-      const s = evaluateCell(r, c, gridSize, stateId, t, stepped, 0.14, 1.0);
+      const s = evaluateCell(r, c, gridSize, stateId, t, stepped, 0.14, 1.05);
       const x = ox + c * cellSpan + cellSpan / 2 + s.dx * cellSpan;
       const y = oy + r * cellSpan + cellSpan / 2 + s.dy * cellSpan;
       const w = baseCell * s.scale;
-      const cr = Math.round(sRgb[0] + (pRgb[0] - sRgb[0]) * s.mix);
-      const cg = Math.round(sRgb[1] + (pRgb[1] - sRgb[1]) * s.mix);
-      const cb = Math.round(sRgb[2] + (pRgb[2] - sRgb[2]) * s.mix);
+      let cr, cg, cb;
+      if (s.mix < 0.5) {
+        const u = s.mix * 2;
+        cr = sRgb[0] + (mRgb[0] - sRgb[0]) * u;
+        cg = sRgb[1] + (mRgb[1] - sRgb[1]) * u;
+        cb = sRgb[2] + (mRgb[2] - sRgb[2]) * u;
+      } else {
+        const u = (s.mix - 0.5) * 2;
+        cr = mRgb[0] + (pRgb[0] - mRgb[0]) * u;
+        cg = mRgb[1] + (pRgb[1] - mRgb[1]) * u;
+        cb = mRgb[2] + (pRgb[2] - mRgb[2]) * u;
+      }
+      if (hueSpin > 0.01) {
+        const spatialPhase = (r + c) / Math.max(1, gridSize * 2 - 2);
+        [cr, cg, cb] = shiftHueRgb(cr, cg, cb, (spatialPhase * 150 + t * 85) * hueSpin);
+      } else {
+        cr = Math.round(cr);
+        cg = Math.round(cg);
+        cb = Math.round(cb);
+      }
       drawRoundedRect(buf, x, y, w, w * radiusRatio, s.opacity * alpha, cr, cg, cb, bgRgb[0], bgRgb[1], bgRgb[2]);
     }
   }
@@ -164,10 +195,11 @@ const ALL_STATES = [
   'browsing', 'diffing', 'verifying', 'shipping',
 ];
 
-async function renderClip({ filename, gridSize, mask, primary, secondary, canvasHex, stepped, gapRatio, radiusRatio }) {
+async function renderClip({ filename, gridSize, mask, primary, mid, secondary, canvasHex, stepped, gapRatio, radiusRatio, hueSpin = 0 }) {
   mkdirSync('clips', { recursive: true });
   const outPath = join('clips', filename);
   const pRgb = hexToRgb(primary);
+  const mRgb = hexToRgb(mid);
   const sRgb = hexToRgb(secondary);
   const bgRgb = hexToRgb(canvasHex);
 
@@ -203,15 +235,15 @@ async function renderClip({ filename, gridSize, mask, primary, secondary, canvas
         const fade = clamp01((t - idx * 0.07) / 0.35);
         drawMatrix(
           frameBuf, startX + col * colGap, startY + row * rowGap, 96, gridSize, mask,
-          gapRatio, radiusRatio, id, t + idx * 0.22, fade, pRgb, sRgb, bgRgb, stepped
+          gapRatio, radiusRatio, id, t + idx * 0.22, fade, pRgb, mRgb, sRgb, bgRgb, stepped, hueSpin
         );
       });
     } else if (t < 5.6) {
-      drawMatrix(frameBuf, W / 2, H / 2, 224, gridSize, mask, gapRatio, radiusRatio, 'searching', t, 1, pRgb, sRgb, bgRgb, stepped);
+      drawMatrix(frameBuf, W / 2, H / 2, 224, gridSize, mask, gapRatio, radiusRatio, 'searching', t, 1, pRgb, mRgb, sRgb, bgRgb, stepped, hueSpin);
     } else if (t < 7.6) {
-      drawMatrix(frameBuf, W / 2, H / 2, 224, gridSize, mask, gapRatio, radiusRatio, 'diffing', t, 1, pRgb, sRgb, bgRgb, stepped);
+      drawMatrix(frameBuf, W / 2, H / 2, 224, gridSize, mask, gapRatio, radiusRatio, 'diffing', t, 1, pRgb, mRgb, sRgb, bgRgb, stepped, hueSpin);
     } else {
-      drawMatrix(frameBuf, W / 2, H / 2, 224, gridSize, mask, gapRatio, radiusRatio, 'shipping', t, 1, pRgb, sRgb, bgRgb, stepped);
+      drawMatrix(frameBuf, W / 2, H / 2, 224, gridSize, mask, gapRatio, radiusRatio, 'shipping', t, 1, pRgb, mRgb, sRgb, bgRgb, stepped, hueSpin);
     }
 
     if (!ff.stdin.write(frameBuf)) {
@@ -227,37 +259,29 @@ async function renderClip({ filename, gridSize, mask, primary, secondary, canvas
 }
 
 await renderClip({
-  filename: 'tembo-blue-9x9.mp4',
+  filename: 'tembo-prism-9x9.mp4',
   gridSize: 9,
   mask: TEMBO_MASK_9,
-  primary: '#60B4FF',
-  secondary: '#1F6FD6',
-  canvasHex: '#070A0F',
+  primary: '#F0FDFA',
+  mid: '#22D3EE',
+  secondary: '#9333EA',
+  canvasHex: '#05040A',
   stepped: false,
   gapRatio: 0.16,
   radiusRatio: 0.24,
+  hueSpin: 0.75,
 });
 
 await renderClip({
-  filename: 'tembo-mono-9x9.mp4',
+  filename: 'tembo-thermal-9x9.mp4',
   gridSize: 9,
   mask: TEMBO_MASK_9,
-  primary: '#FFFFFF',
-  secondary: '#A1A1AA',
-  canvasHex: '#000000',
-  stepped: true,
+  primary: '#FEF9C3',
+  mid: '#F97316',
+  secondary: '#4C1D95',
+  canvasHex: '#08040A',
+  stepped: false,
   gapRatio: 0.16,
-  radiusRatio: 0.12,
-});
-
-await renderClip({
-  filename: 'sphere-mono-7x7.mp4',
-  gridSize: 7,
-  mask: CIRCLE_MASK_7,
-  primary: '#FFFFFF',
-  secondary: '#A1A1AA',
-  canvasHex: '#000000',
-  stepped: true,
-  gapRatio: 0.15,
-  radiusRatio: 0.08,
+  radiusRatio: 0.24,
+  hueSpin: 0.15,
 });
