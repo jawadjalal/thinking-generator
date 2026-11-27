@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/thinking/(.*)", "destination": "/$1" },
+    { "source": "/thinking", "destination": "/index.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
