@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowUpRight,
   Code2,
   Film,
   Grid2x2,
@@ -237,6 +238,16 @@ export function App() {
 
         {/* Right: Primary studio actions */}
         <div className="flex items-center gap-1.5">
+          <a
+            href="https://jawadjalal.com/cal"
+            target="_blank"
+            rel="noreferrer"
+            className="hidden lg:inline-flex items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.03] px-2.5 py-1 text-[12px] text-white/80 hover:border-white/25 hover:bg-white/[0.08] hover:text-white transition-colors"
+          >
+            <span>Are you ambitious?</span>
+            <ArrowUpRight className="h-3 w-3 opacity-70" />
+          </a>
+
           <button
             type="button"
             onClick={() => {
