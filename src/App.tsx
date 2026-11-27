@@ -203,18 +203,18 @@ export function App() {
           />
         </div>
 
-        {/* Center: Grid | Solo segmented switch (Rive Design | Animate pattern) */}
-        <div className="hidden sm:flex items-center rounded-lg bg-white/[0.05] p-0.5 border border-white/[0.07]">
+        {/* Center: Grid | Solo segmented switch (calm dark-zinc elevation) */}
+        <div className="hidden sm:flex items-center rounded-lg bg-white/[0.045] p-0.5">
           <button
             type="button"
             onClick={() => {
               setView('grid');
               tick('soft');
             }}
-            className={`rounded-md px-3 py-1 text-[12px] transition-colors cursor-pointer ${
+            className={`rounded-md px-3 py-1 text-[12px] transition-all cursor-pointer ${
               view === 'grid'
-                ? 'bg-white text-black font-medium'
-                : 'text-white/55 hover:text-white'
+                ? 'bg-white/[0.14] text-white font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
+                : 'text-white/50 hover:text-white'
             }`}
           >
             Grid
@@ -225,10 +225,10 @@ export function App() {
               setView('solo');
               tick('soft');
             }}
-            className={`rounded-md px-3 py-1 text-[12px] transition-colors cursor-pointer ${
+            className={`rounded-md px-3 py-1 text-[12px] transition-all cursor-pointer ${
               view === 'solo'
-                ? 'bg-white text-black font-medium'
-                : 'text-white/55 hover:text-white'
+                ? 'bg-white/[0.14] text-white font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
+                : 'text-white/50 hover:text-white'
             }`}
           >
             Solo

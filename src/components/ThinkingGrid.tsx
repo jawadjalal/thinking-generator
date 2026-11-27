@@ -108,7 +108,8 @@ export const ThinkingGrid: React.FC<ThinkingGridProps> = ({
           stepped,
           floor,
           warp,
-          scaleDepth
+          scaleDepth,
+          gapRatio
         );
         const cx = cell.c * cellSpan + cellSpan / 2 + s.dx * cellSpan;
         const cy = cell.r * cellSpan + cellSpan / 2 + s.dy * cellSpan;

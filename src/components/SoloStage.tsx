@@ -197,7 +197,7 @@ export const SoloStage: React.FC<SoloStageProps> = ({
       </div>
 
       {/* State Switcher Row */}
-      <div className="mt-7 flex flex-wrap items-center justify-center gap-1">
+      <div className="mt-7 flex flex-wrap items-center justify-center gap-1 rounded-lg bg-white/[0.04] p-1">
         {STATE_DEFINITIONS.map((def) => {
           const selected = def.id === activeState;
           return (
@@ -205,11 +205,11 @@ export const SoloStage: React.FC<SoloStageProps> = ({
               key={def.id}
               type="button"
               onClick={() => onSelectState(def.id)}
-              className={`rounded-md px-2.5 py-1 text-[12px] transition-colors cursor-pointer ${
+              className={`rounded-md px-2.5 py-1 text-[12px] transition-all cursor-pointer ${
                 selected
                   ? isLight
-                    ? 'bg-[#0a0a0c] text-white'
-                    : 'bg-white text-black font-medium'
+                    ? 'bg-[#0a0a0c] text-white font-medium'
+                    : 'bg-white/[0.14] text-white font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
                   : mutedText
               }`}
             >
