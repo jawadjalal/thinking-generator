@@ -232,18 +232,13 @@ async function renderClip({ filename, title, mask, labels, gapRatio, radiusRatio
     '-s', `${W}x${H}`,
     '-r', String(FPS),
     '-i', '-',
-  ];
-  if (filters.length > 0) {
-    args.push('-vf', filters.join(','));
-  }
-  args.push(
     '-c:v', 'libx264',
-    '-preset', 'medium',
+    '-preset', 'fast',
     '-crf', '16',
     '-pix_fmt', 'yuv420p',
     '-movflags', '+faststart',
-    outPath
-  );
+    outPath,
+  ];
 
   const ff = spawn('ffmpeg', args, { stdio: ['pipe', 'ignore', 'pipe'] });
   let stderr = '';

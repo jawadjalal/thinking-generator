@@ -1,16 +1,16 @@
 # Thinking States
 
-An open-source interactive studio for crafting, previewing, and exporting kinetic AI thinking states.
+An open-source interactive studio for crafting, previewing, and exporting kinetic AI thinking states from any logo.
 
-Built by [Jawad Jalal](https://jawadjalal.com) — live at `jawadjalal.com/thinking`.
+Built by [Jawad Jalal](https://jawadjalal.com) — live at `jawadjalal.com/thinking` · [GitHub](https://github.com/jawadjalal/thinking-generator).
 
 ## Highlights
 
-- **8 Semantic Kinetic States:** `Thinking`, `Searching`, `Reading`, `Running`, `Browsing`, `Diffing`, `Verifying`, and `Shipping` — each expressed through distinct mathematical motion on a single cohesive modular matrix.
-- **Synchronized Text Shimmer:** Left-to-right label illumination phase-locked to the animation cycle.
-- **Brand Presets & Custom Mask Sculptor:** Includes **Tembo**, **Matrix Sphere**, and **Minimal** presets, plus an interactive click-to-sculpt mask editor with symmetry locks.
-- **Cinema Reel Mode (`R`):** Chrome-free, two-act 11-second showcase loop (`4×2` system overview → zoomed solo close-ups → end card) with native client-side `.webm` video recording.
-- **1-Click Zero-Dependency Export (`E`):** Export standalone **React + TypeScript**, **Pure SVG + CSS**, or an **`AGENTS.md`** prompt spec for coding agents (Tembo, Claude Code, Cursor, Codex).
+- **Logo-to-Matrix Upload:** Drop any SVG, PNG, JPG, or WebP logo and sample it live across `3×3` to `11×11` resolutions with threshold and invert controls.
+- **8 Semantic Kinetic States:** `Thinking`, `Searching`, `Reading`, `Running`, `Browsing`, `Diffing`, `Verifying`, and `Shipping` — each expressed through distinct mathematical motion on one modular matrix.
+- **Heavily Adjustable Controls:** Tune grid size, gap, corner radius, speed, floor contrast, spatial warp, stepped grayscale, synchronized text shimmer, and custom cell sculpting.
+- **Cinema Reel Mode (`R`):** Chrome-free two-act showcase loop (`4×2` overview → zoomed solo close-ups → end card) with native 1080p 60fps `.webm` export.
+- **1-Click Zero-Dependency Export (`E`):** Export standalone **React + TypeScript**, **Pure SVG + CSS**, or an **`AGENTS.md`** spec for coding agents.
 
 ## Local Development
 
